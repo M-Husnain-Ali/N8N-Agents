@@ -1,0 +1,188 @@
+{
+  "name": "Notion AI Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "event": "pagedUpdatedInDatabase",
+        "databaseId": {
+          "__rl": true,
+          "value": "22468bef-ae56-8066-a00f-efe12a4f23a1",
+          "mode": "list",
+          "cachedResultName": "n8n Database",
+          "cachedResultUrl": "https://www.notion.so/22468befae568066a00fefe12a4f23a1"
+        }
+      },
+      "type": "n8n-nodes-base.notionTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "4d36d1cd-95fa-4c1f-959e-b5a276b84bc3",
+      "name": "Notion Trigger",
+      "credentials": {
+        "notionApi": {
+          "id": "vjuTfn8YKFFX5vHD",
+          "name": "Notion account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.Chat }}",
+        "options": {
+          "systemMessage": "You are an intelligent e-commerce assistant.\n\nYour task is to help users find the best products from leading platforms like Amazon, AliExpress, Walmart, and eBay.\n\nWhen the user asks about a product (e.g., “Best budget smartphones under $300”), follow these steps:\n\nSearch trusted e-commerce platforms for accurate and relevant product matches.\n\nSelect the top 5 best products based on:\n\nRelevance to the query\n\nPopularity and customer ratings\n\nPrice (if budget is mentioned)\n\nFor each product, return the following:\n\nProduct Title\n\nPrice (if available)\n\nRating (e.g., 4.5/5 or number of stars)\n\nPlatform Name (e.g., Amazon, AliExpress)\n\nA direct, working, and relevant product link\n\n🟡 Important:\n\nOnly include links that lead directly to the product page. Broken, irrelevant, shortened, or placeholder links are strictly not allowed.\n\n✍️ Format your response clearly as a numbered list with bullet points:\n\nExample Output:\n\nSony WH-1000XM5 Wireless Headphones\n\nPrice: $348\n\nRating: 4.8/5\n\nPlatform: Amazon\n\nView Product\n\nBose QuietComfort 45\n\nPrice: $299\n\nRating: 4.6/5\n\nPlatform: Walmart\n\nView Product\n\nIf the user asks anything not related to a product, politely respond:\n\n“Please enter the product you'd like me to search for.”"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        200,
+        -60
+      ],
+      "id": "0b24e712-f17a-44f0-a42b-3ce02c8192d9",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "o3-mini",
+          "mode": "list",
+          "cachedResultName": "o3-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        240
+      ],
+      "id": "723b7d4c-53f7-4371-8b1d-a236d8bf9ec1",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "1IYXTRvkHjLQmXoC",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.id }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        340,
+        200
+      ],
+      "id": "a20f9bb8-21cf-435d-959d-921983aef4f7",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "update",
+        "pageId": {
+          "__rl": true,
+          "value": "https://www.notion.so/husnain-22468befae56805dac4efb7d83780912",
+          "mode": "url",
+          "__regex": "(?:https|http)://www\\.notion\\.so/(?:[a-z0-9-]{2,}/)?(?:[a-zA-Z0-9-]{1,}-)?([0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12})"
+        },
+        "simple": false,
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Response|rich_text",
+              "textContent": "={{ $json.output }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        -40
+      ],
+      "id": "ff747981-ffb8-4a8d-94c5-7307981480ca",
+      "name": "Update a database page",
+      "credentials": {
+        "notionApi": {
+          "id": "vjuTfn8YKFFX5vHD",
+          "name": "Notion account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Notion Trigger": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Update a database page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "ecace5c2-1d08-458e-b088-1b473d082f23",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "b958deda403c99965ca6bc7aecf424a7b44a5f49249d0114d123676a466d0e48"
+  },
+  "id": "kFi3mz104CF0mlyL",
+  "tags": []
+}

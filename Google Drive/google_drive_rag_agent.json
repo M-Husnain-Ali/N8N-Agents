@@ -1,0 +1,998 @@
+{
+  "name": "Google Drive RAG Agent",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -500,
+        -840
+      ],
+      "id": "3b2daed8-70a2-4769-8e23-93b14dc0baf7",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "filter": {
+          "folderId": {
+            "__rl": true,
+            "value": "1DZ_zQx-nbHviFfyCQNmOTVFTOpzkgeiI",
+            "mode": "list",
+            "cachedResultName": "pdfs",
+            "cachedResultUrl": "https://drive.google.com/drive/folders/1DZ_zQx-nbHviFfyCQNmOTVFTOpzkgeiI"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        80,
+        -840
+      ],
+      "id": "aaa859ce-dc1b-4d08-8bd8-42213974b726",
+      "name": "Search files and folders",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "pYTv14xQwJXY6pNl",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.newFiles[0].id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        440,
+        -600
+      ],
+      "id": "3d28dbd6-eafa-4f02-baf9-463ac2e11ebc",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "pYTv14xQwJXY6pNl",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "=data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        800,
+        -600
+      ],
+      "id": "ce30c0ec-cd8e-4b93-9cae-a97c88656d1d",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b994ebcc-7fde-4cf2-a9e9-9c9d0332aed1",
+              "name": "text",
+              "value": "={{ $json.text }}",
+              "type": "string"
+            },
+            {
+              "id": "3414fffc-4950-484e-9f85-40ba652863f5",
+              "name": "id ",
+              "value": "={{ $('Search files and folders').item.json.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        980,
+        -60
+      ],
+      "id": "e3485c1f-5367-4414-8cfd-214e6e667db4",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/embeddings",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "input",
+              "value": "={{ $('Edit Fields').item.json.text }}"
+            },
+            {
+              "name": "model",
+              "value": "text-embedding-3-small"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        -600
+      ],
+      "id": "5de04e03-60c6-4278-9455-536542a5553b",
+      "name": "HTTP Request",
+      "credentials": {
+        "openAiApi": {
+          "id": "UXNx1YiCO61Lf4bq",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://husnain-10azome.svc.aped-4627-b74a.pinecone.io/records/namespaces/{{ $('Edit Fields1').item.json['namespace '] }}/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "pineconeApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"fields\": [\"*\"],\n  \"query\": {\n    \"top_k\": 1,\n    \"vector\": {\n      \"values\": [{{ $json.query.vector.values }}]\n    }\n  }\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2140,
+        -500
+      ],
+      "id": "f79b74cd-b24e-4589-89d8-edb821c0b4cb",
+      "name": "HTTP Request1",
+      "credentials": {
+        "pineconeApi": {
+          "id": "X0sRsZtSissUrYmD",
+          "name": "PineconeApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Assuming `vector` is a string like \"[1, 2, 3]\"\nconst input = $input.first().json;\n\nconst parsedVector = JSON.parse(input.embeddings);\n\nreturn [\n  {\n    json: {\n      fields: [\"*\"],\n      query: {\n        filter: {\n          text: { $eq: input.text },\n          file_id: { $eq: $('Edit Fields').first().json['id ']}\n        },\n        vector: {\n          values: parsedVector\n        }\n      }\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1880,
+        -40
+      ],
+      "id": "6cd073d2-3670-4130-8dab-8b77ed35aeeb",
+      "name": "Code1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bfad6c0b-d2a3-4f8f-9131-08cd19e51ddd",
+              "name": "namespace ",
+              "value": "me",
+              "type": "string"
+            },
+            {
+              "id": "5d3ebc25-a8d7-4f0b-89b4-32786ad278c6",
+              "name": "embeddings",
+              "value": "={{ $json.data[0].embedding }}",
+              "type": "string"
+            },
+            {
+              "id": "21b7753e-b5c7-4fa1-8a75-e590f18ee767",
+              "name": "text",
+              "value": "={{ $('Edit Fields').item.json.text }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1460,
+        -40
+      ],
+      "id": "b4925d28-30ab-4058-8b92-35cccec4654e",
+      "name": "Edit Fields1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "80e6d530-1ddd-4a2e-b06a-117cd4d5f5fd",
+              "leftValue": "={{ $json.result.hits}}",
+              "rightValue": "=[]",
+              "operator": {
+                "type": "array",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2680,
+        -560
+      ],
+      "id": "d44de105-d33d-4536-907a-677d2ae6a2f1",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsCode": "// UUID generator function\nfunction generateUUID() {\n  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {\n    const r = Math.random() * 16 | 0;\n    const v = c === 'x' ? r : (r & 0x3 | 0x8);\n    return v.toString(16);\n  });\n}\n\n// Flatten metadata (e.g. { file_id: { $eq: \"abc\" } } → { file_id: \"abc\" })\nfunction flattenFilter(obj) {\n  const flat = {};\n  for (const key in obj) {\n    const val = obj[key];\n    if (typeof val === 'object' && val !== null && \"$eq\" in val) {\n      flat[key] = val[\"$eq\"];\n    } else {\n      flat[key] = val;\n    }\n  }\n  return flat;\n}\n\n// Get embedding from HTTP response\nconst embedding = $item(0).$node[\"HTTP Request\"].json.data[0].embedding;\n\n// Generate UUID\nconst uuid = generateUUID();\n\n// Get and flatten metadata\nconst rawMetadata = $('Code1').first().json.query.filter;\nconst metadata = flattenFilter(rawMetadata);\n\n// Return properly formatted Pinecone vector object\nreturn [\n  {\n    json: {\n      id: uuid,\n      values: embedding,\n      metadata: metadata\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3460,
+        -680
+      ],
+      "id": "1788c227-a0f6-491f-bc20-a6e93a3379f0",
+      "name": "Code2"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://husnain-10azome.svc.aped-4627-b74a.pinecone.io/vectors/upsert",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "pineconeApi",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "vectors",
+              "value": "={{ $json }}"
+            },
+            {
+              "name": "namespace",
+              "value": "={{ $('Edit Fields1').item.json['namespace '] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3840,
+        -320
+      ],
+      "id": "353cf039-0d68-4e3b-91e3-d8d239a817fb",
+      "name": "HTTP Request4",
+      "credentials": {
+        "openAiApi": {
+          "id": "UXNx1YiCO61Lf4bq",
+          "name": "OpenAi account"
+        },
+        "pineconeApi": {
+          "id": "X0sRsZtSissUrYmD",
+          "name": "PineconeApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "tableId": "husnain",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "vector_id",
+              "fieldValue": "={{ $('Code2').item.json.id }}"
+            },
+            {
+              "fieldId": "file_id",
+              "fieldValue": "={{ $('Code2').item.json.metadata.file_id }}"
+            },
+            {
+              "fieldId": "file_name",
+              "fieldValue": "={{ $('Download file').item.json.name }}"
+            },
+            {
+              "fieldId": "namespace",
+              "fieldValue": "={{ $('Edit Fields1').item.json['namespace '] }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        4200,
+        -900
+      ],
+      "id": "30f24fca-f537-4b5e-8ac5-cdc16d1a9ca4",
+      "name": "Create a row",
+      "credentials": {
+        "supabaseApi": {
+          "id": "5TY6bKe1qQqiy0W4",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://husnain-10azome.svc.aped-4627-b74a.pinecone.io/vectors/delete",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "pineconeApi",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "id ",
+              "value": "={{ $json.result.hits[0]._id }}"
+            },
+            {
+              "name": "namespace",
+              "value": "={{ $('Edit Fields1').item.json['namespace '] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3140,
+        -120
+      ],
+      "id": "9636dd3f-289a-40db-bead-fdab066fa557",
+      "name": "HTTP Request5",
+      "credentials": {
+        "pineconeApi": {
+          "id": "X0sRsZtSissUrYmD",
+          "name": "PineconeApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Download File",
+        "height": 240
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        360,
+        -660
+      ],
+      "typeVersion": 1,
+      "id": "07a634a8-6cb1-40b1-9626-a96a31a8d074",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "## Search a File",
+        "height": 220
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        20,
+        -900
+      ],
+      "typeVersion": 1,
+      "id": "c8cb05a6-c6d2-455f-972d-a9d859b18cac",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## Make Embeddings",
+        "height": 220,
+        "width": 300
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1140,
+        -660
+      ],
+      "typeVersion": 1,
+      "id": "2e1ffa9c-9fd9-4d3c-8a33-18da213b2543",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "## Extract text From PDF",
+        "height": 220,
+        "width": 260
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        720,
+        -660
+      ],
+      "typeVersion": 1,
+      "id": "85529c35-4cc4-45ef-8819-25863110964b",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "## Search in Pine Cone",
+        "height": 240,
+        "width": 300
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2040,
+        -580
+      ],
+      "typeVersion": 1,
+      "id": "a8dd10e2-8b6e-4fbf-9be0-8c94fc5bb7d4",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "content": "## Creating Records in Pine Coin",
+        "height": 260,
+        "width": 380
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        3680,
+        -400
+      ],
+      "typeVersion": 1,
+      "id": "10d6fb98-49e9-4435-b852-bbccbc86b18f",
+      "name": "Sticky Note6"
+    },
+    {
+      "parameters": {
+        "content": "## Delete Pine Cone Storage",
+        "height": 220,
+        "width": 340
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        3020,
+        -200
+      ],
+      "typeVersion": 1,
+      "id": "91bc0312-3a9b-4915-99ab-a4fe55b06721",
+      "name": "Sticky Note7"
+    },
+    {
+      "parameters": {
+        "content": "## Checks whether we have already that file or not if no just create it and if yes then delete and then create it",
+        "height": 400,
+        "width": 340
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2560,
+        -760
+      ],
+      "typeVersion": 1,
+      "id": "da9f058f-faff-4980-9ad2-a25e237b8714",
+      "name": "Sticky Note8"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "husnain",
+        "returnAll": true,
+        "filterType": "none"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        920
+      ],
+      "id": "61cfb8d3-029c-4a45-a949-7d85d4524cd6",
+      "name": "Get many rows",
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "5TY6bKe1qQqiy0W4",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const databaseFiles = $input.all().map((item) => item.json);\nconst searchFiles = $(\"Search files and folders\").all().map((item) => item.json);\n\n// Filter out deleted files (in DB but not in search results)\nconst deletedFiles = databaseFiles.filter((dbFile) => {\n  if (!dbFile.file_id) return false; // skip if no file_id\n  return !searchFiles.some((searchFile) => String(searchFile.id) === String(dbFile.file_id));\n});\n\n// Filter out new files (in search results but not in DB), and add a flag\nconst newFiles = searchFiles\n  .filter((searchFile) => {\n    return !databaseFiles.some((dbFile) => String(dbFile.file_id) === String(searchFile.id));\n  })\n  .map((file) => ({\n    ...file,\n    execute: false,\n  }));\n\n// Return result with counts and flags\nreturn [\n  {\n    json: {\n      deletedCount: deletedFiles.length,\n      newCount: newFiles.length,\n      deletedFiles,\n      newFiles,\n    },\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        140,
+        640
+      ],
+      "id": "2122074e-7ec1-45cf-b1e4-0c7de3ea9fb8",
+      "name": "Code",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "url": "https://husnain-10azome.svc.aped-4627-b74a.pinecone.io/vectors/delete",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "pineconeApi",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "id ",
+              "value": "={{ $json.vector_id }}"
+            },
+            {
+              "name": "namespace",
+              "value": "={{ $json.namespace }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2700,
+        640
+      ],
+      "id": "80c86633-5d67-4c06-8a29-9b5f6a1a4da2",
+      "name": "HTTP Request6",
+      "credentials": {
+        "pineconeApi": {
+          "id": "X0sRsZtSissUrYmD",
+          "name": "PineconeApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Delete Pine Cone Storage",
+        "height": 220,
+        "width": 340
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2600,
+        600
+      ],
+      "typeVersion": 1,
+      "id": "37fcc1dd-7e4f-4182-98d2-bc0e96eaf1fe",
+      "name": "Sticky Note10"
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "tableId": "husnain",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "vector_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Code').item.json.vector_id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        3360,
+        700
+      ],
+      "id": "732cc519-589a-451c-8763-822c7494fff0",
+      "name": "Delete a row",
+      "credentials": {
+        "supabaseApi": {
+          "id": "5TY6bKe1qQqiy0W4",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Delete Supabase as well",
+        "height": 220,
+        "width": 340
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        3240,
+        640
+      ],
+      "typeVersion": 1,
+      "id": "01e97893-14ed-4695-8ea1-177a858bb504",
+      "name": "Sticky Note11"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "14939be3-7292-478e-ab46-dbe90fde087b",
+              "leftValue": "={{ $json.deletedCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        340,
+        1080
+      ],
+      "id": "57459505-be10-48e0-a82a-f1ca29662899",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b9e23a0f-503f-4992-aea3-9039074c0bff",
+              "leftValue": "={{ $json.newCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        580
+      ],
+      "id": "e59e8272-37e1-486e-a0fa-da086ce66511",
+      "name": "If2"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        4640,
+        80
+      ],
+      "id": "9cb81a7e-f0c4-437a-8138-d4d0fcd63559",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputFileId = $input.first().json.file_id;\n\n// Get original code object\nconst codeData = $('Code').first().json || {};\n\n// Default to empty list if files not found\nconst originalFiles = Array.isArray(codeData.files) ? codeData.files : [];\n\n// Remove the file from the list\nconst updatedFiles = originalFiles.filter(file => String(file.file_id) !== String(inputFileId));\n\n// Calculate updated count\nconst updatedCount = Math.max(0, (codeData.count || originalFiles.length) - (originalFiles.length - updatedFiles.length));\n\n// Preserve newCount, and decrement if relevant file was in newFiles\nconst originalNewFiles = Array.isArray(codeData.newFiles) ? codeData.newFiles : [];\nconst wasInNew = originalNewFiles.some(file => String(file.id) === String(inputFileId));\nconst updatedNewCount = Math.max(0, (codeData.newCount || originalNewFiles.length) - (wasInNew ? 1 : 0));\n\n// Filter out deleted file from newFiles list\nconst updatedNewFiles = originalNewFiles.filter(file => String(file.id) !== String(inputFileId));\n\n// Return updated object\nreturn [\n  {\n    json: {\n      ...codeData,\n      files: updatedFiles,\n      count: updatedCount,\n      newFiles: updatedNewFiles,\n      newCount: updatedNewCount,\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4420,
+        -900
+      ],
+      "id": "790be789-f919-43f4-9624-d57d3218f314",
+      "name": "Code3"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Search files and folders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search files and folders": {
+      "main": [
+        [
+          {
+            "node": "Get many rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields1": {
+      "main": [
+        [
+          {
+            "node": "Code1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Code2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Request5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code2": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a row": {
+      "main": [
+        [
+          {
+            "node": "Code3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request4": {
+      "main": [
+        [
+          {
+            "node": "Create a row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request5": {
+      "main": [
+        [
+          {
+            "node": "Code2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many rows": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request6": {
+      "main": [
+        [
+          {
+            "node": "Delete a row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "If2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Request6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete a row": {
+      "main": [
+        [
+          {
+            "node": "If2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If2": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "If2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code3": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "4ce90589-e946-4034-90cb-7da42bf9ff61",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "46023dbd57192f8bd05375709dc5d0d6f0adee07afe89f47d24ca76e6cedc66e"
+  },
+  "id": "r1Vl4JdbgYtYVrli",
+  "tags": []
+}
